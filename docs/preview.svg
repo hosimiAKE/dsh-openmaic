@@ -1,0 +1,136 @@
+<svg width="640" height="300" viewBox="0 0 640 300" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="oma-bg" x1="64" y1="16" x2="580" y2="292" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#13233F"/>
+      <stop offset="0.62" stop-color="#0B172B"/>
+      <stop offset="1" stop-color="#0A1222"/>
+    </linearGradient>
+    <linearGradient id="oma-active" x1="36" y1="79" x2="150" y2="123" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3E83ED"/>
+      <stop offset="1" stop-color="#2A5EBC"/>
+    </linearGradient>
+    <linearGradient id="oma-board" x1="208" y1="62" x2="443" y2="196" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0D1D34"/>
+      <stop offset="1" stop-color="#091528"/>
+    </linearGradient>
+    <linearGradient id="oma-bubble-teach" x1="512" y1="64" x2="598" y2="94" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2A5BB0"/>
+      <stop offset="1" stop-color="#264B8F"/>
+    </linearGradient>
+    <linearGradient id="oma-bubble-warm" x1="512" y1="119" x2="588" y2="151" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9A6224"/>
+      <stop offset="1" stop-color="#7E4F1D"/>
+    </linearGradient>
+    <linearGradient id="oma-bubble-teal" x1="512" y1="176" x2="602" y2="208" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#146B78"/>
+      <stop offset="1" stop-color="#0E5462"/>
+    </linearGradient>
+    <radialGradient id="oma-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(404 67) rotate(54) scale(76 74)">
+      <stop stop-color="#F5B85A" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#F5B85A" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="oma-glow-blue" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(328 126) rotate(90) scale(114 72)">
+      <stop stop-color="#3A80EF" stop-opacity="0.15"/>
+      <stop offset="1" stop-color="#3A80EF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="640" height="300" rx="24" fill="url(#oma-bg)"/>
+  <circle cx="328" cy="130" r="130" fill="url(#oma-glow-blue)"/>
+  <circle cx="404" cy="67" r="80" fill="url(#oma-glow)"/>
+
+  <!-- left: course outline -->
+  <rect x="24" y="30" width="142" height="240" rx="18" fill="#0F1D35" stroke="#294266" stroke-width="1.2"/>
+  <rect x="39" y="48" width="48" height="9" rx="4.5" fill="#DDE9FF" fill-opacity="0.9"/>
+  <rect x="39" y="63" width="76" height="6" rx="3" fill="#7695C2" fill-opacity="0.55"/>
+  <rect x="36" y="84" width="118" height="46" rx="11" fill="url(#oma-active)"/>
+  <circle cx="52" cy="107" r="9" fill="#EAF3FF" fill-opacity="0.94"/>
+  <path d="m48.2 107.1 2.5 2.5 4.6-5" stroke="#2D65C5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="69" y="97" width="60" height="7" rx="3.5" fill="#F4F8FF" fill-opacity="0.92"/>
+  <rect x="69" y="110" width="39" height="5" rx="2.5" fill="#D9E8FF" fill-opacity="0.65"/>
+  <rect x="36" y="138" width="118" height="42" rx="11" fill="#182B4A"/>
+  <circle cx="52" cy="159" r="8" fill="#2B4369"/>
+  <path d="M48.7 159h6.6" stroke="#86A9DC" stroke-width="1.7" stroke-linecap="round"/>
+  <rect x="69" y="151" width="52" height="6" rx="3" fill="#B9CDED" fill-opacity="0.72"/>
+  <rect x="69" y="163" width="67" height="4" rx="2" fill="#6989B7" fill-opacity="0.5"/>
+  <rect x="36" y="188" width="118" height="42" rx="11" fill="#14253F"/>
+  <circle cx="52" cy="209" r="8" fill="#223B60"/>
+  <path d="M48.7 209h6.6" stroke="#7CA0D6" stroke-width="1.7" stroke-linecap="round"/>
+  <rect x="69" y="201" width="44" height="6" rx="3" fill="#A9C0E3" fill-opacity="0.68"/>
+  <rect x="69" y="213" width="59" height="4" rx="2" fill="#6384B2" fill-opacity="0.46"/>
+  <rect x="39" y="245" width="112" height="7" rx="3.5" fill="#1E3454"/>
+  <rect x="39" y="245" width="62" height="7" rx="3.5" fill="#63A2FF"/>
+
+  <!-- center: lesson canvas / whiteboard -->
+  <rect x="180" y="30" width="280" height="240" rx="18" fill="#10213B" stroke="#2E4B73" stroke-width="1.2"/>
+  <rect x="198" y="48" width="54" height="8" rx="4" fill="#D9E6FB" fill-opacity="0.9"/>
+  <rect x="198" y="63" width="31" height="5" rx="2.5" fill="#6C8DBB" fill-opacity="0.55"/>
+  <circle cx="432" cy="56" r="4" fill="#F0A646"/>
+  <circle cx="443" cy="56" r="4" fill="#40628E"/>
+
+  <rect x="198" y="84" width="244" height="116" rx="15" fill="url(#oma-board)" stroke="#345480" stroke-width="1.2"/>
+  <path d="M222 171c28-22 52-45 84-33 33 12 49 3 76-17" stroke="#5E92DD" stroke-opacity="0.32" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="4 6"/>
+  <path d="M253 133c23-2 40-25 68-25 31 0 41 38 73 45" stroke="#DFA74D" stroke-opacity="0.55" stroke-width="1.8" stroke-linecap="round"/>
+  <circle cx="250" cy="144" r="24" fill="#1A3760" stroke="#6EA5F8" stroke-width="1.5"/>
+  <path d="M239 144h22M250 133v22" stroke="#B6D4FF" stroke-width="1.8" stroke-linecap="round" opacity="0.75"/>
+  <circle cx="322" cy="108" r="29" fill="#23518F" stroke="#8DBAFF" stroke-width="1.6"/>
+  <path d="m314 108 6 6 11-12" stroke="#F4F9FF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="395" cy="153" r="23" fill="#4A381F" stroke="#E7B45F" stroke-width="1.5"/>
+  <path d="m387 157 8-8 8 8M395 149v15" stroke="#FFD996" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.88"/>
+  <path d="m385 131 2.1 5.1 5.1 2.1-5.1 2.1-2.1 5.1-2.1-5.1-5.1-2.1 5.1-2.1 2.1-5.1Z" fill="#F4B350"/>
+  <circle cx="414" cy="101" r="3.2" fill="#6D9DE4" fill-opacity="0.7"/>
+  <circle cx="300" cy="165" r="3.2" fill="#DFAE5D" fill-opacity="0.7"/>
+  <circle cx="353" cy="155" r="3.2" fill="#6D9DE4" fill-opacity="0.6"/>
+
+  <rect x="198" y="214" width="112" height="28" rx="14" fill="#2B62BE"/>
+  <path d="m218 221-5 7 5 7v-14Z" fill="#EDF5FF"/>
+  <rect x="229" y="226" width="55" height="4" rx="2" fill="#DCEBFF" fill-opacity="0.8"/>
+  <rect x="306" y="221" width="50" height="14" rx="7" fill="#1A3151"/>
+  <circle cx="317" cy="228" r="3" fill="#6FA6FA"/>
+  <rect x="324" y="226" width="21" height="4" rx="2" fill="#8FAAD2" fill-opacity="0.65"/>
+  <rect x="368" y="221" width="74" height="14" rx="7" fill="#1A3151"/>
+  <circle cx="379" cy="228" r="3" fill="#EDAE56"/>
+  <rect x="386" y="226" width="42" height="4" rx="2" fill="#8FAAD2" fill-opacity="0.65"/>
+
+  <!-- floating spark badge -->
+  <circle cx="439" cy="85" r="19" fill="#172D4C" stroke="#E6AD57" stroke-width="1.3"/>
+  <path d="m439 74 2.8 7 7 2.8-7 2.8-2.8 7-2.8-7-7-2.8 7-2.8 2.8-7Z" fill="#F1B253"/>
+
+  <!-- right: AI tutor conversation -->
+  <rect x="474" y="30" width="142" height="240" rx="18" fill="#0F1D35" stroke="#294266" stroke-width="1.2"/>
+  <circle cx="494" cy="53" r="10" fill="#2E6BD2"/>
+  <path d="m494 47 1.8 4.2 4.2 1.8-4.2 1.8-1.8 4.2-1.8-4.2-4.2-1.8 4.2-1.8 1.8-4.2Z" fill="#F4BE68"/>
+  <rect x="509" y="47" width="43" height="6" rx="3" fill="#D9E7FC" fill-opacity="0.9"/>
+  <rect x="509" y="57" width="27" height="4" rx="2" fill="#6F8FBD" fill-opacity="0.55"/>
+
+  <circle cx="492" cy="91" r="9" fill="#2D64C1"/>
+  <circle cx="492" cy="89" r="3.4" fill="#DAEBFF"/>
+  <path d="M485.8 99c1.1-4.6 10.9-4.6 12.4 0" fill="#DAEBFF"/>
+  <rect x="506" y="73" width="91" height="39" rx="12" fill="url(#oma-bubble-teach)"/>
+  <rect x="518" y="85" width="61" height="5" rx="2.5" fill="#EAF2FF" fill-opacity="0.9"/>
+  <rect x="518" y="96" width="41" height="4" rx="2" fill="#CFE1FF" fill-opacity="0.65"/>
+
+  <circle cx="582" cy="144" r="9" fill="#8C5A24"/>
+  <circle cx="582" cy="142" r="3.4" fill="#FFEDD1"/>
+  <path d="M575.8 152c1.1-4.6 10.9-4.6 12.4 0" fill="#FFEDD1"/>
+  <rect x="489" y="126" width="85" height="39" rx="12" fill="url(#oma-bubble-warm)"/>
+  <rect x="501" y="138" width="56" height="5" rx="2.5" fill="#FFF2DC" fill-opacity="0.92"/>
+  <rect x="501" y="149" width="36" height="4" rx="2" fill="#F9D9A6" fill-opacity="0.7"/>
+
+  <circle cx="492" cy="199" r="9" fill="#146A77"/>
+  <circle cx="492" cy="197" r="3.4" fill="#D9F7FA"/>
+  <path d="M485.8 207c1.1-4.6 10.9-4.6 12.4 0" fill="#D9F7FA"/>
+  <rect x="506" y="180" width="96" height="39" rx="12" fill="url(#oma-bubble-teal)"/>
+  <rect x="518" y="192" width="64" height="5" rx="2.5" fill="#E4FAFC" fill-opacity="0.9"/>
+  <rect x="518" y="203" width="49" height="4" rx="2" fill="#AFE3E9" fill-opacity="0.65"/>
+
+  <rect x="491" y="237" width="108" height="21" rx="10.5" fill="#182C49" stroke="#315077" stroke-width="1"/>
+  <circle cx="505" cy="247.5" r="4" fill="#EDAE56"/>
+  <rect x="515" y="245" width="37" height="5" rx="2.5" fill="#9BB6DD" fill-opacity="0.72"/>
+  <circle cx="576" cy="247.5" r="9" fill="#3B7ADE"/>
+  <path d="M574.5 243.5v8l6-4-6-4Z" fill="#EDF5FF"/>
+
+  <!-- bottom edge connector hints -->
+  <circle cx="528" cy="283" r="2.5" fill="#5F84B6" fill-opacity="0.7"/>
+  <circle cx="540" cy="283" r="2.5" fill="#5F84B6" fill-opacity="0.4"/>
+</svg>

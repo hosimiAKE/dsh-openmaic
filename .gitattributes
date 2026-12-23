@@ -1,0 +1,7 @@
+# Normalize line endings for text files in the repository.
+* text=auto
+
+# Binary fixtures and assets must never be line-ending converted.
+*.pdf binary
+*.docx binary
+*.png binary

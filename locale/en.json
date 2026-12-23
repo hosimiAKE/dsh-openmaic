@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "OpenMAIC Academy",
+    "description": "Generate courses, learn interactively, and use AI learning evaluation and multi-role tutoring natively inside DSH. Open OpenMAIC Academy from the sidebar: the course studio uses your current default model to build 3–12 interactive lessons (auto by default) with explanations, quizzes, discussions, guided experiments and a project. Add PDF, DOCX, TXT or Markdown reference files for local parsing with bounded, evenly sampled excerpts; larger courses are expanded in two-lesson batches with retries. The classroom tracks progress, notes, bookmarks and quiz feedback with an AI teacher or AI classmate tutor; learning evaluation adds rubric-based short-answer grading, mastery analysis and next steps. Agents can use the same capabilities through the native openmaic tool. Generation, short-answer grading, tutoring and AI evaluation send course context, extracted reference text and learning records to your current DSH default model; only when every AI path fails does the plugin fall back to offline templates, heuristic grading or a local evaluation, and it marks that clearly in the UI and results. Data stays in the local DSH openmaic/data.json file and raw reference text is not saved. Scanned PDFs are not OCRed; multi-user support, legacy .doc files, PPTX/HTML export and arbitrary HTML simulations are not included yet.",
+    "detail": "docs/DETAIL.en.md"
+  }
+}
