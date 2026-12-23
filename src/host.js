@@ -2,12 +2,13 @@ import { AiBridge, describeAiError } from './ai.js'
 import { OpenMaicError } from './errors.js'
 import { OpenMaicService } from './service.js'
 import { JsonStore, resolveDataFile } from './store.js'
+import { referenceRpcBodyLimit } from './documents.js'
 import { truncate } from './utils.js'
 
 export const name = 'openmaic'
 export const inject = ['tools', 'webServer']
 
-const VERSION = '0.2.0'
+const VERSION = '0.3.0'
 const TOOL_ACTIONS = [
   'bootstrap',
   'get_course',
@@ -80,7 +81,7 @@ function courseForTool(data, course, { includeContent = true } = {}) {
     lines.push(`课时规划：${plan.lessons} 课时（${plan.mode === 'auto' ? '自动：按资料体量与目标安排' : '手动指定'}，每课目标 ${plan.bands?.scenesPerLesson?.join('–') ?? '4–6'} 幕）`)
   }
   if (course.generation?.references?.length) {
-    lines.push(`参考资料：${course.generation.references.map((ref) => `《${ref.name}》（${String(ref.kind).toUpperCase()}，${ref.characters} 字${ref.truncated ? '，本次节选' : ''}）`).join('、')}`)
+    lines.push(`参考资料：${course.generation.references.map((ref) => `《${ref.name}》（${String(ref.kind).toUpperCase()}，${ref.pageSelection ? `精读物理页 ${ref.pageSelection.ranges}，` : ''}${ref.characters} 字${ref.truncated ? '，本次节选' : ''}）`).join('、')}`)
   }
   if (course.generation?.planCheck) {
     const check = course.generation.planCheck
@@ -166,7 +167,8 @@ function actionParameters() {
       language: { type: 'string', enum: ['zh', 'en'], description: '课程语言，默认 zh。' },
       lessonCount: { anyOf: [{ type: 'integer', minimum: 3, maximum: 12 }, { type: 'string', enum: ['auto'] }], description: 'generate_course 课时数：3–12 的整数，或 "auto"（默认）。auto 按参考正文与目标体量在 4–12 之间安排，并让每课保持相近的 4–6 幕教学负荷；不传等同 auto。' },
       sourceText: { type: 'string', description: '可选参考资料正文，最多 12000 字。生成前会与 referencePaths 的文字合并用于课程设计。' },
-      referencePaths: { type: 'array', items: { type: 'string' }, description: 'generate_course 可选：本机 PDF、DOCX、TXT、MD 文件的绝对路径列表，最多 6 个、单个 ≤8 MB、总量 ≤16 MB。Host 在本机解析正文，仅用于本次生成，不随课程存原文；扫描版 PDF 无 OCR。' },
+      referencePaths: { type: 'array', items: { type: 'string' }, description: 'generate_course 可选：本机 PDF、DOCX、TXT、MD 文件的绝对路径列表，最多 6 个、单个 ≤128 MB、总量 ≤128 MB。Host 在本机解析正文，仅用于本次生成，不随课程存原文。' },
+      pdfPageRanges: { type: 'string', description: 'generate_course 可选：只提取 PDF 的指定物理页正文（如 "17-27,101-125"），用于大文件的精准学习。未选页面不提取正文也不发送给模型；不做图片 OCR。' },
       useAi: { type: 'boolean', description: '是否允许调用 AI；generate_course 默认 true，evaluate_course 默认 true，submit_quiz 对简答题默认 true。明确为 false 可强制使用离线/本地路径。' },
       status: { type: 'string', enum: ['in_progress', 'completed'], description: 'set_scene_progress 的场景状态。' },
       note: { type: 'string', description: 'set_scene_progress 保存的学习笔记（传空字符串可清除）。' },
@@ -272,7 +274,7 @@ export function apply(ctx, config = {}) {
       }
       let body
       try {
-        body = await readJsonBody(req, 32 * 1024 * 1024)
+        body = await readJsonBody(req, referenceRpcBodyLimit())
       } catch (error) {
         sendJson(res, error.status || 400, { ok: false, error: { code: error.code || 'INVALID_ARGS', message: error.message } })
         return
@@ -379,7 +381,7 @@ export function apply(ctx, config = {}) {
             lines.push(`课时规划：${data.generation.lessonPlan.lessons} 课时 · ${data.generation.lessonPlan.mode === 'auto' ? '自动' : '手动'}（${data.generation.lessonPlan.rationale}）`)
           }
           if (data.generation.references?.length) {
-            lines.push(`参考资料：${data.generation.references.map((ref) => `《${ref.name}》${ref.kind.toUpperCase()} ${ref.characters} 字${ref.truncated ? '（节选使用）' : ''}`).join('；')}`)
+            lines.push(`参考资料：${data.generation.references.map((ref) => `《${ref.name}》${ref.kind.toUpperCase()} ${ref.pageSelection ? `精读物理页 ${ref.pageSelection.ranges}，` : ''}${ref.characters} 字${ref.truncated ? '（节选使用）' : ''}`).join('；')}`)
           }
           if (data.generation.planCheck) {
             const check = data.generation.planCheck

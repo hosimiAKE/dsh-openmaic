@@ -1,6 +1,6 @@
 {
   "name": "dsh-openmaic",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "OpenMAIC 学堂：在 DeepSeek Harness 中原生生成课程、互动学习，并获得 AI 学情评价与多角色助教。",
   "type": "module",

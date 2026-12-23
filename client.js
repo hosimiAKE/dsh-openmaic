@@ -116,15 +116,18 @@ window.__ModuleLoader__.load({
       '选“自动”会按参考资料体量与目标安排 4–12 课时；手动可选 3–12。每课时目标 4–6 幕，教学负荷相近。': '“Auto” sizes 4–12 lessons from the reference volume and goals; you can also pick 3–12 manually. Each lesson targets 4–6 scenes with a similar teaching load.',
       '添加文件': 'Add files',
       '正在读取文件…': 'Reading files…',
-      '支持 PDF、DOCX、TXT、MD；最多 6 个，每个不超过 8 MB，合计不超过 16 MB。': 'PDF, DOCX, TXT and MD supported; up to 6 files, 8 MB each, 16 MB total.',
-      '参考资料总量超过 16 MB，请减少文件后再试。': 'Reference files exceed the 16 MB total limit. Remove some files and try again.',
+      '支持 PDF、DOCX、TXT、MD；最多 6 个，每个不超过 128 MB，合计不超过 128 MB。': 'PDF, DOCX, TXT and MD supported; up to 6 files, 128 MB each, 128 MB total.',
+      '参考资料总量超过 128 MB，请减少文件后再试。': 'Reference files exceed the 128 MB total limit. Remove some files and try again.',
       '已添加的参考资料文件': 'Added reference files',
       '尚未添加文件。也可以只粘贴文本。': 'No files added yet. You can also paste text only.',
       '移除文件 {name}': 'Remove file {name}',
       '已添加 {n} / 6 份文件；提交生成时会在本机解析正文。': 'Added {n} / 6 files. Text is parsed locally when you generate.',
       '添加参考资料文件': 'Add reference files',
       '暂不支持这个文件类型：{name}。请使用 PDF、DOCX、TXT 或 MD。': 'This file type is not supported: {name}. Use PDF, DOCX, TXT or MD.',
-      '「{name}」超过 8 MB，无法添加。': '“{name}” is larger than 8 MB and cannot be added.',
+      '「{name}」超过 128 MB，无法添加。': '“{name}” is larger than 128 MB and cannot be added.',
+      'PDF 精读页码（可选）': 'PDF focus pages (optional)',
+      '只读取所选物理页，例如 17-27,106-114；未选页不提取正文，也不发送给模型。大文件建议先填页码。': 'Only the selected physical pages are read, e.g. 17-27,106-114. Unselected pages yield no text and are not sent to the model. Recommended for large files.',
+      '例如：17-27,106-114': 'e.g. 17-27,106-114',
       '最多添加 6 个参考资料文件。': 'You can add up to 6 reference files.',
       '读取文件失败：{msg}': 'Could not read the file: {msg}',
       '请先填写课程主题，或添加参考资料，再开始生成。': 'Enter a course topic or add reference material before generating.',
@@ -348,8 +351,8 @@ window.__ModuleLoader__.load({
     }
     function clamp(n, min, max) { const v = Number(n); if (!isFinite(v)) return min; return Math.max(min, Math.min(max, v)); }
     const REFERENCE_MAX_FILES = 6;
-    const REFERENCE_MAX_BYTES = 8 * 1024 * 1024;
-    const REFERENCE_MAX_TOTAL_BYTES = 16 * 1024 * 1024;
+    const REFERENCE_MAX_BYTES = 128 * 1024 * 1024;
+    const REFERENCE_MAX_TOTAL_BYTES = 128 * 1024 * 1024;
     const REFERENCE_ACCEPT = '.pdf,.docx,.txt,.md,.markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown';
     function referenceKindOf(name) {
       const m = /\.([a-z0-9]+)$/i.exec(String(name || ''));
@@ -1051,6 +1054,7 @@ window.__ModuleLoader__.load({
       const modelAvailable = !!(boot.model && boot.model.available);
       const files = arr(draft.referenceFiles);
       const hasMaterial = files.length > 0 || !!String(draft.sourceText || '').trim();
+      const hasPdf = files.some(function (f) { return f.kind === 'pdf' || referenceKindOf(f.name) === 'pdf'; });
       const set = function (patch) { onChange(patch); };
       const addFiles = async function (e) {
         const picked = Array.prototype.slice.call(e && e.target && e.target.files ? e.target.files : []);
@@ -1070,7 +1074,7 @@ window.__ModuleLoader__.load({
             continue;
           }
           if (f.size > REFERENCE_MAX_BYTES) {
-            firstError = firstError || t('「{name}」超过 8 MB，无法添加。', { name: f.name });
+            firstError = firstError || t('「{name}」超过 128 MB，无法添加。', { name: f.name });
             continue;
           }
           accepted.push(f);
@@ -1078,7 +1082,7 @@ window.__ModuleLoader__.load({
         const currentBytes = existing.reduce(function (sum, f) { return sum + (Number(f.size) || 0); }, 0);
         const incomingBytes = accepted.reduce(function (sum, f) { return sum + (Number(f.size) || 0); }, 0);
         if (currentBytes + incomingBytes > REFERENCE_MAX_TOTAL_BYTES) {
-          setFileError(t('参考资料总量超过 16 MB，请减少文件后再试。'));
+          setFileError(t('参考资料总量超过 128 MB，请减少文件后再试。'));
           return;
         }
         if (!accepted.length) { setFileError(firstError); return; }
@@ -1211,8 +1215,20 @@ window.__ModuleLoader__.load({
                     disabled: busy || fileBusy || files.length >= REFERENCE_MAX_FILES, 'aria-hidden': 'true',
                     'aria-label': t('添加参考资料文件'), onChange: addFiles,
                   }),
-                  h('span', { className: 'oma-file-limit' }, t('支持 PDF、DOCX、TXT、MD；最多 6 个，每个不超过 8 MB，合计不超过 16 MB。'))
+                  h('span', { className: 'oma-file-limit' }, t('支持 PDF、DOCX、TXT、MD；最多 6 个，每个不超过 128 MB，合计不超过 128 MB。'))
                 ),
+                hasPdf ? h('div', { className: 'oma-pdf-focus' },
+                  h(Field, {
+                    label: t('PDF 精读页码（可选）'), htmlFor: 'oma-ws-pdf-pages',
+                    hint: t('只读取所选物理页，例如 17-27,106-114；未选页不提取正文，也不发送给模型。大文件建议先填页码。'),
+                  },
+                    h('input', {
+                      id: 'oma-ws-pdf-pages', className: 'oma-input', type: 'text',
+                      value: draft.pdfPageRanges || '', placeholder: t('例如：17-27,106-114'), disabled: busy || fileBusy,
+                      onChange: function (e) { set({ pdfPageRanges: e.target.value }); },
+                    })
+                  )
+                ) : null,
                 files.length ? h('ul', { className: 'oma-file-list', 'aria-label': t('已添加的参考资料文件') },
                   files.map(function (file) {
                     return h('li', { key: file.id, className: 'oma-file-item' },
@@ -2796,7 +2812,7 @@ window.__ModuleLoader__.load({
       const [archiveLoading, setArchiveLoading] = useState(false);
       const [archiveError, setArchiveError] = useState('');
       const [toast, setToast] = useState(null);
-      const [workshop, setWorkshop] = useState({ topic: '', audience: '', goals: '', level: 'beginner', language: 'zh', lessonCountMode: 'auto', lessonCount: 4, sourceText: '', sourceOpen: false, referenceFiles: [] });
+      const [workshop, setWorkshop] = useState({ topic: '', audience: '', goals: '', level: 'beginner', language: 'zh', lessonCountMode: 'auto', lessonCount: 4, sourceText: '', sourceOpen: false, referenceFiles: [], pdfPageRanges: '' });
       const [gen, setGen] = useState({ busy: false, error: '', stage: 0 });
       const [demo, setDemo] = useState({ busy: false, error: '' });
 
@@ -3056,6 +3072,8 @@ window.__ModuleLoader__.load({
         if (files.length) {
           params.referenceFiles = files.map(function (f) { return { name: f.name, dataBase64: f.dataBase64 }; });
         }
+        const pdfPageRanges = String(draft.pdfPageRanges || '').trim();
+        if (pdfPageRanges && files.some(function (f) { return f.kind === 'pdf' || referenceKindOf(f.name) === 'pdf'; })) params.pdfPageRanges = pdfPageRanges;
         genRef.current = { busy: true, error: '', stage: 0 };
         setGen({ busy: true, error: '', stage: 0 });
         try {
@@ -3593,6 +3611,7 @@ window.__ModuleLoader__.load({
 .oma-visually-hidden { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; border: 0 !important; }
 .oma-file-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .oma-file-limit { flex: 1 1 200px; min-width: 0; font-size: 11.5px; line-height: 1.55; color: var(--dsw-alias-label-secondary); }
+.oma-pdf-focus { margin-top: 10px; }
 .oma-file-list { display: flex; flex-direction: column; gap: 6px; }
 .oma-file-item { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 7px 6px 8px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; background: color-mix(in srgb, var(--dsw-alias-bg-base) 64%, var(--dsw-alias-bg-layer-1)); }
 .oma-file-kind { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; padding: 2px 6px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 6px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); font-size: 9.5px; font-weight: 750; letter-spacing: .04em; line-height: 1.5; }

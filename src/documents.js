@@ -15,12 +15,22 @@ import { OpenMaicError, fail } from './errors.js'
 
 export const REFERENCE_LIMITS = Object.freeze({
   maxFiles: 6,
-  maxFileBytes: 8 * 1024 * 1024,
-  maxTotalBytes: 16 * 1024 * 1024,
+  // Scanned textbooks can be large without containing much text. Allow big
+  // local uploads while keeping the number of parsed pages and prompt text
+  // bounded (see pdfPageRanges for focused reading of a PDF).
+  maxFileBytes: 128 * 1024 * 1024,
+  maxTotalBytes: 128 * 1024 * 1024,
   maxExtractedChars: 240000,
   maxPdfPages: 400,
   promptBudgetChars: 24000,
 })
+
+/** JSON request envelope budget for base64 reference uploads (RPC and Host agree). */
+export function referenceRpcBodyLimit() {
+  // Base64 expands raw bytes by 4/3; leave 4 MiB for JSON field names,
+  // per-file padding and other small generation parameters.
+  return Math.ceil(REFERENCE_LIMITS.maxTotalBytes / 3) * 4 + 4 * 1024 * 1024
+}
 
 export const REFERENCE_KINDS = Object.freeze(['pdf', 'docx', 'txt', 'md'])
 
@@ -307,7 +317,61 @@ function buildPdfPageText(items) {
   return lines.join('\n')
 }
 
-async function extractPdf(buffer) {
+/** Parse physical PDF page numbers such as "17-27, 101-125". */
+export function parsePdfPageRanges(value, pageCount = null) {
+  if (value === undefined || value === null || value === '') return null
+  if (typeof value !== 'string') {
+    fail('INVALID_ARGS', 'pdfPageRanges 必须是页码范围字符串，例如 17-27,101-125。')
+  }
+  const raw = value.trim()
+  if (!raw) return null
+  if (raw.length > 2000) fail('INVALID_ARGS', 'pdfPageRanges 过长，请只列出需要精读的页码范围。')
+  const normalized = raw
+    .replace(/[，、；;]/g, ',')
+    .replace(/[–—~～]/g, '-')
+    .replace(/至|到/g, '-')
+    .replace(/\s+/g, '')
+  const parts = normalized.split(',').filter(Boolean)
+  if (!parts.length) fail('INVALID_ARGS', 'pdfPageRanges 中没有有效的 PDF 页码。')
+  const intervals = []
+  for (const token of parts) {
+    const match = /^(\d+)(?:-(\d+))?$/.exec(token)
+    if (!match) {
+      fail('INVALID_ARGS', `pdfPageRanges 中的「${token.slice(0, 40)}」格式无效。请使用如 17-27,101-125 的物理页码。`)
+    }
+    const start = Number(match[1])
+    const end = Number(match[2] ?? match[1])
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start) {
+      fail('INVALID_ARGS', `pdfPageRanges 中的「${token.slice(0, 40)}」不是有效页码范围。`)
+    }
+    intervals.push([start, end])
+  }
+  intervals.sort((a, b) => a[0] - b[0])
+  const merged = []
+  for (const [start, end] of intervals) {
+    const last = merged[merged.length - 1]
+    if (last && start <= last[1] + 1) last[1] = Math.max(last[1], end)
+    else merged.push([start, end])
+  }
+  let total = 0
+  for (const [start, end] of merged) {
+    if (Number.isInteger(pageCount) && end > pageCount) {
+      fail('INVALID_ARGS', `PDF 页码范围 ${start}-${end} 超出该文件的 ${pageCount} 页。`)
+    }
+    total += end - start + 1
+  }
+  if (total > REFERENCE_LIMITS.maxPdfPages) {
+    fail('INVALID_ARGS', `一次最多选择 ${REFERENCE_LIMITS.maxPdfPages} 个 PDF 页面。`)
+  }
+  const ranges = merged.map(([start, end]) => (start === end ? String(start) : `${start}-${end}`))
+  const pages = []
+  for (const [start, end] of merged) {
+    for (let pageNo = start; pageNo <= end; pageNo += 1) pages.push(pageNo)
+  }
+  return { ranges, label: ranges.join(','), pages, pageCount: pages.length }
+}
+
+async function extractPdf(buffer, { pageRanges } = {}) {
   const head = buffer.subarray(0, Math.min(1024, buffer.length)).toString('latin1')
   if (!head.includes('%PDF-')) {
     throw referenceError('REFERENCE_INVALID', '这个 PDF 文件缺少 PDF 文件头，可能已损坏或扩展名不正确。')
@@ -332,28 +396,62 @@ async function extractPdf(buffer) {
     })
     doc = await task.promise
     const warnings = []
+    const selected = parsePdfPageRanges(pageRanges, doc.numPages)
+    let pageNumbers
+    if (selected) {
+      pageNumbers = selected.pages
+    } else {
+      const pageCount = Math.min(doc.numPages, REFERENCE_LIMITS.maxPdfPages)
+      pageNumbers = Array.from({ length: pageCount }, (_, index) => index + 1)
+      if (doc.numPages > pageCount) warnings.push(`PDF 共 ${doc.numPages} 页，仅读取前 ${pageCount} 页。`)
+    }
     const pages = []
-    const pageCount = Math.min(doc.numPages, REFERENCE_LIMITS.maxPdfPages)
     let totalChars = 0
-    for (let pageNo = 1; pageNo <= pageCount; pageNo++) {
+    let readPages = 0
+    let emptySelected = 0
+    let stoppedEarly = false
+    for (let index = 0; index < pageNumbers.length; index += 1) {
+      const pageNo = pageNumbers[index]
       const page = await doc.getPage(pageNo)
       const content = await page.getTextContent()
       const text = buildPdfPageText(content.items)
       if (text) {
-        pages.push(text)
+        pages.push(selected ? `[PDF 第 ${pageNo} 页]\n${text}` : text)
         totalChars += text.length
+        readPages += 1
+      } else if (selected) {
+        emptySelected += 1
       }
       page.cleanup()
-      if (totalChars >= REFERENCE_LIMITS.maxExtractedChars) break
+      if (totalChars >= REFERENCE_LIMITS.maxExtractedChars) {
+        stoppedEarly = index < pageNumbers.length - 1
+        break
+      }
     }
-    if (doc.numPages > pageCount) warnings.push(`PDF 共 ${doc.numPages} 页，仅读取前 ${pageCount} 页。`)
-    else if (pages.length && totalChars >= REFERENCE_LIMITS.maxExtractedChars) warnings.push(`PDF 共 ${doc.numPages} 页，读取中途达到正文长度上限。`)
+    if (selected) {
+      if (!readPages) {
+        throw referenceError('REFERENCE_UNREADABLE', `所选 PDF 页码（${selected.label}）中没有可提取的文字（可能是扫描件或图片 PDF）。本版本不做 OCR，请先做 OCR 或上传可复制文字的 PDF。`)
+      }
+      warnings.push(`已按所选物理页读取 ${readPages} 页（${selected.label}），PDF 共 ${doc.numPages} 页；未选页面未提取正文，也不发送给模型。`)
+      if (emptySelected) warnings.push(`所选页码中有 ${emptySelected} 页没有可提取文字，已跳过。`)
+      if (stoppedEarly) warnings.push(`所选页面的正文读取中途达到长度上限。`)
+    } else if (!selected && readPages && stoppedEarly) {
+      warnings.push(`PDF 共 ${doc.numPages} 页，读取中途达到正文长度上限。`)
+    }
     let text = cleanExtractedText(pages.join('\n\n'))
     if (!text) {
       throw referenceError('REFERENCE_UNREADABLE', '这份 PDF 没有可提取的文字（可能是扫描件或图片 PDF）。本版本不做 OCR，请先做 OCR 或上传可复制文字的 PDF。')
     }
     text = capExtractedText(text, warnings)
-    return { text, warnings, pages: doc.numPages }
+    const pageSelection = selected
+      ? { ranges: selected.label, requestedPages: selected.pageCount, readPages, totalPages: doc.numPages }
+      : undefined
+    return {
+      text,
+      warnings,
+      pages: doc.numPages,
+      ...(pageSelection ? { pageSelection } : {}),
+    }
   } catch (error) {
     if (error instanceof OpenMaicError) throw error
     const name = String(error?.name || '')
@@ -385,7 +483,7 @@ function extractPlain(buffer, kind) {
  * Extract readable text from one in-memory reference. Throws OpenMaicError with
  * an actionable message so the UI can tell the user exactly which file failed.
  */
-export async function extractReferenceBuffer({ name, buffer }) {
+export async function extractReferenceBuffer({ name, buffer, pageRanges }) {
   const cleanName = cleanReferenceName(name)
   if (!cleanName) fail('INVALID_ARGS', '参考文件缺少文件名。')
   const kind = detectReferenceKind(cleanName)
@@ -398,7 +496,7 @@ export async function extractReferenceBuffer({ name, buffer }) {
   }
   let extracted
   try {
-    if (kind === 'pdf') extracted = await extractPdf(buffer)
+    if (kind === 'pdf') extracted = await extractPdf(buffer, { pageRanges })
     else if (kind === 'docx') extracted = extractDocx(buffer)
     else extracted = extractPlain(buffer, kind)
   } catch (error) {
@@ -416,6 +514,7 @@ export async function extractReferenceBuffer({ name, buffer }) {
     bytes: buffer.length,
     characters: text.length,
     ...(extracted.pages ? { pages: extracted.pages } : {}),
+    ...(extracted.pageSelection ? { pageSelection: extracted.pageSelection } : {}),
     ...(extracted.warnings?.length ? { warnings: extracted.warnings } : {}),
     text,
   }
@@ -429,7 +528,7 @@ function referencePathError(name, message, code = 'INVALID_ARGS') {
  * Read uploaded base64 files and (only for the native Agent tool) local file paths.
  * Returns extracted text for generation; callers must not persist `.text`.
  */
-export async function prepareReferenceInputs({ files = [], paths = [], allowPaths = false } = {}) {
+export async function prepareReferenceInputs({ files = [], paths = [], allowPaths = false, pdfPageRanges } = {}) {
   if (files !== undefined && !Array.isArray(files)) fail('INVALID_ARGS', 'referenceFiles 必须是数组。')
   if (paths !== undefined && !Array.isArray(paths)) fail('INVALID_ARGS', 'referencePaths 必须是数组。')
   const uploads = Array.isArray(files) ? files : []
@@ -438,6 +537,11 @@ export async function prepareReferenceInputs({ files = [], paths = [], allowPath
   const count = uploads.length + localPaths.length
   if (count > REFERENCE_LIMITS.maxFiles) fail('REFERENCE_TOO_MANY', `最多添加 ${REFERENCE_LIMITS.maxFiles} 份参考资料。`)
   if (!count) return []
+  if (pdfPageRanges !== undefined && pdfPageRanges !== null && typeof pdfPageRanges !== 'string') {
+    fail('INVALID_ARGS', 'pdfPageRanges 必须是页码范围字符串，例如 17-27,101-125。')
+  }
+  const pageRanges = typeof pdfPageRanges === 'string' && pdfPageRanges.trim() ? pdfPageRanges.trim() : undefined
+  if (pageRanges) parsePdfPageRanges(pageRanges)
 
   const docs = []
   let totalBytes = 0
@@ -450,7 +554,7 @@ export async function prepareReferenceInputs({ files = [], paths = [], allowPath
     if (totalBytes > REFERENCE_LIMITS.maxTotalBytes) {
       fail('REFERENCE_TOO_LARGE', `参考资料总量超过 ${Math.round(REFERENCE_LIMITS.maxTotalBytes / 1024 / 1024)} MB 限制。`, 413)
     }
-    docs.push(await extractReferenceBuffer({ name, buffer }))
+    docs.push(await extractReferenceBuffer({ name, buffer, pageRanges }))
   }
   for (const rawPath of localPaths) {
     if (typeof rawPath !== 'string' || !rawPath.trim()) fail('INVALID_ARGS', 'referencePaths 只能包含非空的文件路径字符串。')
@@ -479,7 +583,7 @@ export async function prepareReferenceInputs({ files = [], paths = [], allowPath
     } catch {
       throw referencePathError(name, '无法读取，请检查文件权限。', 'REFERENCE_UNREADABLE')
     }
-    docs.push(await extractReferenceBuffer({ name, buffer }))
+    docs.push(await extractReferenceBuffer({ name, buffer, pageRanges }))
   }
   return docs
 }
@@ -552,13 +656,15 @@ export function buildReferenceContext(docs = [], { budget = REFERENCE_LIMITS.pro
       bytes: doc.bytes,
       characters: doc.characters,
       ...(doc.pages ? { pages: doc.pages } : {}),
+      ...(doc.pageSelection ? { pageSelection: { ...doc.pageSelection } } : {}),
       includedCharacters: excerpt.length,
       truncated: didTrim,
       ...(doc.warnings?.length ? { warnings: [...doc.warnings] } : {}),
     }
     references.push(meta)
     const pages = doc.pages ? `｜${doc.pages} 页` : ''
-    blocks.push(`[资料 ${index + 1}｜${doc.name}｜${KIND_LABEL[doc.kind] || doc.kind}${pages}｜正文 ${doc.characters} 字${didTrim ? '｜以下为均匀节选' : ''}]\n<<<\n${excerpt}\n>>>`)
+    const focused = doc.pageSelection ? `｜精读 PDF 物理页 ${doc.pageSelection.ranges}` : ''
+    blocks.push(`[资料 ${index + 1}｜${doc.name}｜${KIND_LABEL[doc.kind] || doc.kind}${pages}${focused}｜正文 ${doc.characters} 字${didTrim ? '｜以下为均匀节选' : ''}]\n<<<\n${excerpt}\n>>>`)
   }
   if (truncated) {
     warnings.push(`参考正文共 ${totalCharacters.toLocaleString('en-US')} 字，本次生成使用 ${includedCharacters.toLocaleString('en-US')} 字均匀节选，以免超出模型上下文。`)

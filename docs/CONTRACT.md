@@ -233,7 +233,7 @@ interface Feedback {
 |---|---|---|
 | `bootstrap` | `{}` | `{ model: { available, provider, model, configured, label }, stats, courses: CourseSummary[], lastActiveCourseId: string \| null, plugin: { version, storage: 'local' } }` |
 | `get_course` | `{ courseId }` | `{ course, progress, attempts, lastEvaluation, evaluationStale, tutorMessages, feedback }`；`evaluationStale` 表示上次报告生成后又有新作答、完成场景或反馈，UI 应展示过期提示并引导重新生成 |
-| `generate_course` | `{ topic?, audience?, goals?: string[] \| string, level?, language?, lessonCount?: 3..12 \| 'auto', sourceText?, useAi?, referenceFiles?: Array<{ name, dataBase64 }>, referencePaths?: string[] }`；`referencePaths` 仅原生 Agent 工具可用，`referenceFiles` 供 UI/RPC；有可读资料时 `topic` 可省略 | `{ courseId, course, summary, generation }` |
+| `generate_course` | `{ topic?, audience?, goals?: string[] \| string, level?, language?, lessonCount?: 3..12 \| 'auto', sourceText?, useAi?, referenceFiles?: Array<{ name, dataBase64 }>, referencePaths?: string[], pdfPageRanges?: string }`；`referencePaths` 仅原生 Agent 工具可用，`referenceFiles` 供 UI/RPC；`pdfPageRanges` 是如 `24-26,75-89` 的 PDF 物理页码范围（对本次提供的 PDF 生效）；有可读资料时 `topic` 可省略 | `{ courseId, course, summary, generation }` |
 | `create_demo_course` | `{}` | 同上；载入内置策展示例课（不调用 AI） |
 | `delete_course` | `{ courseId }` | `{ deleted: true }` |
 | `enroll_course` | `{ courseId }` | `{ progress }` |
@@ -261,7 +261,7 @@ interface Feedback {
 - 错误统一抛 `OpenMaicError`（Host 内），HTTP 映射：`NOT_FOUND` → 404，`INVALID_ARGS` → 400，`MODEL_UNAVAILABLE` → 503，其他 500。Client 只需展示 `error.message`。
 - 所有 action 都可能返回 JSON 错误；Client 不得假定成功。
 - `generate_course` 的规划与扩写：规划最多尝试 2 次；扩写固定按 2 课时一批进行，每批最多 2 次，连续失败会拆成单课时再试；规划模型不可用时使用本地结构化蓝图，AI 规划路线失败时再用该蓝图重试一轮。只有所有 AI 路线都失败或调用方指定 `useAi:false` 时才回退离线课程模板，此时 `generation.mode === 'offline'`、`pipeline === 'template'` 且带 `generation.warning`；UI 必须展示这个状态，不能说成 AI 生成成功。离线模板不会声称使用了参考正文。
-- `generate_course` 的参考资料限制：最多 6 个文件，单个 ≤8 MB，总量 ≤16 MB；支持 PDF / DOCX / TXT / MD。解析失败是显式 `INVALID_ARGS` / `REFERENCE_*` 错误（400/413），不会降级成离线模板。原始文字只用于本次提示，不写入 `course.generation.references`。`generation.references` 记录名称、类型、字节数、提取字数、页数、实际节选字数和警告。
+- `generate_course` 的参考资料限制：最多 6 个文件，单个 ≤128 MB，总量 ≤128 MB（RPC JSON 信封由 `referenceRpcBodyLimit()` 同步留足 base64 余量）；支持 PDF / DOCX / TXT / MD。`pdfPageRanges`（或 `extractReferenceBuffer({ pageRanges })`）按 PDF 物理页码只提取指定页（最多 400 页，越界/格式错/最大页数超限报 `INVALID_ARGS`），并在文本前插入 `[PDF 第 N 页]`；未选页不提取正文、不发送给模型。PDF 只读内嵌文本层，不做图像 OCR。解析失败是显式 `INVALID_ARGS` / `REFERENCE_*` 错误（400/413），不会降级成离线模板。原始文字只用于本次提示，不写入 `course.generation.references`；`generation.references` 记录名称、类型、字节数、提取字数、页数、`pageSelection`、实际节选字数和警告。
 - `lessonCount:'auto'`（或省略）根据 `sourceChars + 250×目标数` 在 4–12 之间取整（每课目标约 3,200 字参考正文）；手动 3–12 原样保留。质量门要求 AI 生成的实际课时数等于 `lessonCount`、每课 4–6 幕、每课 550–5,000 个非空白可见字符，且场景/题型覆盖齐全；生成后写入 `generation.planCheck`，未通过时会先尝试本地蓝图再重试，不会直接冒充成功。
 - `evaluate_course` 在 AI 不可用/失败时返回本地统计评估（`mode === 'local'`, `warning`）。
 - `submit_quiz` 对单选/多选做确定性判分 + 即时反馈；简答题优先 AI 按 rubric 评分，失败时启发式评分并带 `warning`，`gradedBy` 标明实际方式。

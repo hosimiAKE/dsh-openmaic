@@ -8,11 +8,14 @@ import { JsonStore } from '../src/store.js'
 import { OpenMaicService } from '../src/service.js'
 import { generateOfflineCourse, normalizeCourse, normalizeGenerationInput } from '../src/curriculum.js'
 import {
+  REFERENCE_LIMITS,
   buildReferenceContext,
   countReferenceMaterial,
   decodeReferenceBase64,
   extractReferenceBuffer,
+  parsePdfPageRanges,
   prepareReferenceInputs,
+  referenceRpcBodyLimit,
   suggestTopicFromDocs,
 } from '../src/documents.js'
 import { assessCourseDensity, autoLessonCountForLoad, resolveLessonPlan } from '../src/planning.js'
@@ -141,6 +144,43 @@ test('reference upload validation is actionable and size/type/path guarded', asy
   const viaPath = await prepareReferenceInputs({ paths: [path.join(fixturesDir, '04-测量与评估：怎么知道降温有用.md')], allowPaths: true })
   assert.equal(viaPath[0].kind, 'md')
   assert.match(viaPath[0].text, /体感/)
+})
+
+
+test('large uploads are accepted up to 128 MB and the RPC envelope agrees with the limit', async () => {
+  assert.equal(REFERENCE_LIMITS.maxFileBytes, 128 * 1024 * 1024)
+  assert.equal(REFERENCE_LIMITS.maxTotalBytes, 128 * 1024 * 1024)
+  assert.ok(referenceRpcBodyLimit() >= Math.ceil(REFERENCE_LIMITS.maxTotalBytes / 3) * 4)
+  const bigText = Buffer.alloc(9 * 1024 * 1024, 65)
+  const decoded = decodeReferenceBase64(bigText.toString('base64'), 'big.txt')
+  assert.equal(decoded.length, bigText.length)
+  const doc = await extractReferenceBuffer({ name: 'big.txt', buffer: bigText })
+  assert.equal(doc.characters, REFERENCE_LIMITS.maxExtractedChars)
+  assert.ok(doc.warnings.some((line) => /240,000/.test(line)))
+})
+
+test('PDF page ranges are parsed and only the selected physical pages are extracted', async () => {
+  assert.equal(parsePdfPageRanges('   '), null)
+  assert.deepEqual(parsePdfPageRanges(' 1，3-4，4-5 '), {
+    ranges: ['1', '3-5'], label: '1,3-5', pages: [1, 3, 4, 5], pageCount: 4,
+  })
+  assert.throws(() => parsePdfPageRanges('0'), (error) => error.code === 'INVALID_ARGS')
+  assert.throws(() => parsePdfPageRanges('3-2'), (error) => error.code === 'INVALID_ARGS')
+  assert.throws(() => parsePdfPageRanges('1-4', 3), (error) => error.code === 'INVALID_ARGS' && /超出/.test(error.message))
+  const name = '01-热岛成因与尺度.pdf'
+  const buffer = readFileSync(path.join(fixturesDir, name))
+  const focused = await extractReferenceBuffer({ name, buffer, pageRanges: '1' })
+  assert.equal(focused.pages, 3)
+  assert.deepEqual(focused.pageSelection, { ranges: '1', requestedPages: 1, readPages: 1, totalPages: 3 })
+  assert.match(focused.text, /^\[PDF 第 1 页\]/)
+  assert.match(focused.text, /先分清三种/)
+  assert.doesNotMatch(focused.text, /四个常见误区/)
+  assert.ok(focused.characters < 1500)
+  assert.match(focused.warnings.join(' '), /未选页面未提取正文/)
+  await assert.rejects(
+    () => extractReferenceBuffer({ name, buffer, pageRanges: '4' }),
+    (error) => error.code === 'INVALID_ARGS' && /超出/.test(error.message),
+  )
 })
 
 async function captureRejection(fn) {
@@ -293,7 +333,9 @@ test('reference reading fails closed for scanned, encrypted, legacy and damaged 
   assert.match(gbk.text, /对照点和重复测量/)
   const tooMany = Array.from({ length: 7 }, () => uploads(['03-热健康与社区参与.txt'])[0])
   await assert.rejects(() => prepareReferenceInputs({ files: tooMany }), (error) => error.code === 'REFERENCE_TOO_MANY')
-  const oversized = Buffer.alloc(8 * 1024 * 1024 + 1, 65).toString('base64')
+  const formerlyOversized = Buffer.alloc(8 * 1024 * 1024 + 1, 65).toString('base64')
+  assert.equal(decodeReferenceBase64(formerlyOversized, 'big.txt').length, 8 * 1024 * 1024 + 1)
+  const oversized = Buffer.alloc(REFERENCE_LIMITS.maxFileBytes + 1, 65).toString('base64')
   assert.throws(() => decodeReferenceBase64(oversized, 'big.txt'), (error) => error.code === 'REFERENCE_TOO_LARGE')
 })
 
@@ -382,6 +424,48 @@ test('successful-generation UI discloses sampled references/local plan and keeps
   assert.match(client, /role: 'status', 'aria-live': 'polite'/) // added-file count is announced
   assert.match(client, /files\.length >= REFERENCE_MAX_FILES/) // add control stops at six files
   assert.match(client, /生成时正文节选会发送给当前 DSH 模型/)
+})
+
+test('focused PDF pages flow into both generation prompts and metadata only use selected text', async (t) => {
+  let planPrompt = ''
+  const expandPrompts = []
+  const ai = new FakeAi({
+    handlers: {
+      json: async (opts) => {
+        if (opts.purpose === 'openmaic-plan') { planPrompt = opts.prompt; return { value: planWithLessons(3), provider: 'fake', model: 'fake-1' } }
+        const batch = /^openmaic-expand-(\d+)-(\d+)$/.exec(opts.purpose)
+        if (!batch) throw new Error(`unexpected ${opts.purpose}`)
+        expandPrompts.push(opts.prompt)
+        return { value: { lessons: rawCourseWithLessons(3).lessons.slice(Number(batch[1]) - 1, Number(batch[2])) }, provider: 'fake', model: 'fake-1' }
+      },
+    },
+  })
+  const { service } = await makeEnv(t, ai)
+  const result = await service.generateCourse({
+    topic: '热岛的证据', lessonCount: 3,
+    referenceFiles: uploads(['01-热岛成因与尺度.pdf']),
+    pdfPageRanges: '1',
+  })
+  const reference = result.generation.references[0]
+  assert.deepEqual(reference.pageSelection, { ranges: '1', requestedPages: 1, readPages: 1, totalPages: 3 })
+  assert.equal(reference.truncated, false)
+  assert.ok(reference.warnings.some((line) => /已按所选物理页读取 1 页/.test(line)))
+  assert.ok(!('text' in reference), 'selected raw text must not be persisted')
+  for (const prompt of [planPrompt, ...expandPrompts]) {
+    assert.match(prompt, /\[PDF 第 1 页\]/)
+    assert.match(prompt, /页码引用规则/)
+    assert.match(prompt, /先分清三种/)
+    assert.doesNotMatch(prompt, /四个常见误区/)
+  }
+})
+
+test('large-upload client exposes focus pages and sends them with generation', () => {
+  const client = readFileSync(path.join(here, '..', 'client.js'), 'utf8')
+  assert.match(client, /const REFERENCE_MAX_BYTES = 128 \* 1024 \* 1024;/)
+  assert.match(client, /const REFERENCE_MAX_TOTAL_BYTES = 128 \* 1024 \* 1024;/)
+  assert.match(client, /id: 'oma-ws-pdf-pages'/)
+  assert.match(client, /params\.pdfPageRanges = pdfPageRanges/)
+  assert.match(client, /未选页不提取正文/)
 })
 
 test('theme CSS: solid controls keep an opaque paired foreground and a zero-specificity reset', () => {

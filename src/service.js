@@ -510,6 +510,7 @@ export class OpenMaicService {
           files: Array.isArray(params.referenceFiles) ? params.referenceFiles : [],
           paths: hasPaths ? params.referencePaths : [],
           allowPaths: origin === 'tool',
+          pdfPageRanges: params.pdfPageRanges,
         })
       : []
     if (signal?.aborted) throw abortError()
